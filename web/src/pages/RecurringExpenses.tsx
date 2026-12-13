@@ -531,6 +531,7 @@ export function RecurringExpenses() {
           title={editing === null ? t.addRecurring : t.editRecurring}
           open={sidebarOpen}
           onOpenChange={setSidebarOpen}
+          openMobileWhen={editing}
           footer={
             <div className="flex flex-col gap-2">
               <Button

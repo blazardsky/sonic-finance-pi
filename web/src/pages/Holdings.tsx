@@ -349,6 +349,7 @@ export function Holdings() {
           title={editing === null ? t.addHolding : t.editHolding}
           open={sidebarOpen}
           onOpenChange={setSidebarOpen}
+          openMobileWhen={editing}
           footer={
             <div className="flex flex-col gap-2">
               <Button
