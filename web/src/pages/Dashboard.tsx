@@ -53,11 +53,18 @@ import { useTheme } from "@/components/theme-provider"
 import { SpoilerAmount } from "@/components/SpoilerAmount"
 import { Progress } from "@/components/ui/progress"
 import { api, apiJSON } from "@/lib/api"
-import { formatCents, formatDate, thisMonth, thisYear, today } from "@/lib/money"
+import {
+  formatCents,
+  formatDate,
+  thisMonth,
+  thisYear,
+  today,
+} from "@/lib/money"
 import { colorOf, nameOf } from "@/lib/pickers"
 import { paletteVar } from "@/lib/palette"
 import { t } from "@/lib/strings"
 import { addDays, categoriesIn, dailyBuckets } from "@/lib/trend"
+import { cn } from "@/lib/utils"
 import type {
   BudgetReport,
   Category,
@@ -194,42 +201,48 @@ export function Dashboard({
           <Skeleton className="h-44 w-full" />
           <Skeleton className="h-44 w-full" />
         </div>
-      ) : year && (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <TotalsCard
-            icon={RiWallet3Line}
-            label={t.yearIncome}
-            cents={year.income_cents}
-            estimateCents={estimate?.income_estimate_cents ?? undefined}
-            footnotes={[
-              { label: t.ofWhichExtra, cents: year.extra_income_cents || 0 },
-              // "Da lavoro" is the freelance slice of the same total: invoiced
-              // work arrives before tax, and tax leaves again as an Expense
-              // (ADR-0004). received_cents is already that sum — freelance
-              // only, cash-basis — so this reads the tax summary the card
-              // below it reads rather than asking for a second year total.
-              ...(tax ? [{ label: t.ofWhichFromWork, cents: tax.received_cents }] : []),
-            ]}
-          />
-          <TotalsCard
-            icon={RiShoppingBag3Line}
-            label={t.yearExpenses}
-            cents={year.expense_cents}
-            estimateCents={estimate?.expense_estimate_cents ?? undefined}
-            footnotes={[
-              ...(tax ? [{ label: t.ofWhichTax, cents: tax.tax_paid_cents }] : []),
-              { label: t.ofWhichInvestments, cents: year.investments_cents },
-              { label: t.ofWhichRefunded, cents: year.refunded_cents },
-            ]}
-          />
-          <TotalsCard
-            icon={RiScales3Line}
-            label={t.difference}
-            cents={year.net_cents}
-          >
-            <NetSparkline months={year.months} />
-          </TotalsCard>
-        </div>
+      ) : (
+        year && (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <TotalsCard
+              icon={RiWallet3Line}
+              label={t.yearIncome}
+              cents={year.income_cents}
+              estimateCents={estimate?.income_estimate_cents ?? undefined}
+              footnotes={[
+                { label: t.ofWhichExtra, cents: year.extra_income_cents || 0 },
+                // "Da lavoro" is the freelance slice of the same total: invoiced
+                // work arrives before tax, and tax leaves again as an Expense
+                // (ADR-0004). received_cents is already that sum — freelance
+                // only, cash-basis — so this reads the tax summary the card
+                // below it reads rather than asking for a second year total.
+                ...(tax
+                  ? [{ label: t.ofWhichFromWork, cents: tax.received_cents }]
+                  : []),
+              ]}
+            />
+            <TotalsCard
+              icon={RiShoppingBag3Line}
+              label={t.yearExpenses}
+              cents={year.expense_cents}
+              estimateCents={estimate?.expense_estimate_cents ?? undefined}
+              footnotes={[
+                ...(tax
+                  ? [{ label: t.ofWhichTax, cents: tax.tax_paid_cents }]
+                  : []),
+                { label: t.ofWhichInvestments, cents: year.investments_cents },
+                { label: t.ofWhichRefunded, cents: year.refunded_cents },
+              ]}
+            />
+            <TotalsCard
+              icon={RiScales3Line}
+              label={t.difference}
+              cents={year.net_cents}
+            >
+              <NetSparkline months={year.months} />
+            </TotalsCard>
+          </div>
+        )
       )}
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
@@ -256,7 +269,11 @@ export function Dashboard({
           needs to be. */}
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
         <div className="flex flex-col gap-4">
-          <UpcomingCard loading={loading} upcoming={upcoming} categories={categories} />
+          <UpcomingCard
+            loading={loading}
+            upcoming={upcoming}
+            categories={categories}
+          />
           <BudgetCard />
         </div>
 
@@ -642,6 +659,7 @@ function ClientsCard({
               key: o.id,
               name: `${o.client || o.category}: € ${formatCents(o.amount_cents)}`,
               date: formatDate(o.waiting_since),
+              overdue: o.days_waiting > 30,
               amountCents: o.amount_cents,
               daysWaiting: o.days_waiting,
             }))}
@@ -688,7 +706,12 @@ function ClientsCard({
 }
 
 function ClientAlert<
-  T extends { key: string | number; name: string; date?: string },
+  T extends {
+    key: string | number
+    name: string
+    date?: string
+    overdue?: boolean
+  },
 >({
   title,
   okText,
@@ -710,16 +733,19 @@ function ClientAlert<
     >
       {ok ? <RiCheckboxCircleLine /> : <RiErrorWarningLine />}
       <AlertTitle>{title}</AlertTitle>
-      <AlertDescription className={ok ? undefined : "flex flex-wrap gap-1"}>
+      {/* col-span-full: the badges start at the Alert's left edge, not
+          indented under the title past the icon. */}
+      <AlertDescription
+        className={ok ? undefined : "col-span-full mt-1 flex flex-wrap gap-1"}
+      >
         {ok
           ? okText
           : clients.map((c) => (
               <span key={c.key} className="inline-flex items-center gap-1">
-                <ClientBadge name={c.name}>{hoverContent(c)}</ClientBadge>
-                {c.date != null && (
-                  <span className="text-xs tabular-nums">{c.date}</span>
-                )}
                 {action?.(c)}
+                <ClientBadge name={c.name} date={c.date} overdue={c.overdue}>
+                  {hoverContent(c)}
+                </ClientBadge>
               </span>
             ))}
       </AlertDescription>
@@ -734,17 +760,40 @@ function ClientAlert<
 // covers that: a tap toggles it open, a mouse still opens it on hover exactly
 // as before (the same setOpen either way — Radix's own controllable-state
 // plumbing doesn't care which one drove it).
-function ClientBadge({ name, children }: { name: string; children: ReactNode }) {
+function ClientBadge({
+  name,
+  date,
+  overdue,
+  children,
+}: {
+  name: string
+  date?: string
+  overdue?: boolean
+  children: ReactNode
+}) {
   const [open, setOpen] = useState(false)
   return (
     <HoverCard open={open} onOpenChange={setOpen}>
       <HoverCardTrigger asChild>
         <Badge
           variant="outline"
-          className="cursor-help"
+          className={cn(
+            "cursor-help",
+            date != null && "h-auto flex-col items-start gap-0 rounded-lg"
+          )}
           onClick={() => setOpen((o) => !o)}
         >
           {name}
+          {date != null && (
+            <span
+              className={cn(
+                "font-normal tabular-nums",
+                overdue ? "text-destructive" : "text-muted-foreground"
+              )}
+            >
+              {date}
+            </span>
+          )}
         </Badge>
       </HoverCardTrigger>
       <HoverCardContent>{children}</HoverCardContent>
@@ -759,7 +808,12 @@ function ClientBadge({ name, children }: { name: string; children: ReactNode }) 
 type ReminderMode = "add" | "rename" | "delete"
 
 const reminderModes = [
-  { mode: "add", icon: RiAddLine, label: t.addReminder, badge: t.reminderModeAdd },
+  {
+    mode: "add",
+    icon: RiAddLine,
+    label: t.addReminder,
+    badge: t.reminderModeAdd,
+  },
   { mode: "rename", icon: RiEditLine, label: t.rename, badge: t.rename },
   { mode: "delete", icon: RiDeleteBinLine, label: t.delete, badge: t.delete },
 ] as const satisfies {
@@ -930,7 +984,11 @@ function RemindersCard({ loading }: { loading: boolean }) {
                     }
                     aria-label={t.reminderToggleLabel(r.label, r.enabled)}
                   >
-                    {r.enabled ? <RiCheckboxCircleFill /> : <RiCheckboxBlankCircleLine />}
+                    {r.enabled ? (
+                      <RiCheckboxCircleFill />
+                    ) : (
+                      <RiCheckboxBlankCircleLine />
+                    )}
                     <span className="truncate text-sm font-normal">
                       {r.label}
                     </span>
