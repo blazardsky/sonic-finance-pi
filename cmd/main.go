@@ -37,11 +37,13 @@ func main() {
 		logClockUnset(time.Now)
 	}
 
-	inbox, err := emergencyConfigFromEnv()
-	if err != nil {
+	var inbox *emergencyInbox
+	if cfg, err := emergencyConfigFromEnv(); err != nil {
 		log.Print(err)
-	} else if inbox != nil {
-		log.Printf("emergency inbox: syncing with %s", inbox.URL)
+	} else if cfg != nil {
+		log.Printf("emergency inbox: syncing with %s", cfg.URL)
+		inbox = newEmergencyInbox(db, time.Now, *cfg)
+		go inbox.syncDaily()
 	}
 
 	handler := newApp(db, time.Now, inbox)

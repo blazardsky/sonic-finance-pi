@@ -53,9 +53,9 @@ func (sw *statusWriter) WriteHeader(status int) {
 
 // newApp builds the whole HTTP surface. The clock is injected: no handler may
 // read the wall clock, because half the recurring logic is "which month is it"
-// and the Pi has no RTC. inbox is the Emergency inbox's configuration, nil when
-// it is not configured: then none of its routes exist (story 18).
-func newApp(db *sql.DB, now func() time.Time, inbox *emergencyConfig) http.Handler {
+// and the Pi has no RTC. inbox is the Emergency inbox, nil when it is not
+// configured: then none of its routes exist (story 18).
+func newApp(db *sql.DB, now func() time.Time, inbox *emergencyInbox) http.Handler {
 	staticFS, err := fs.Sub(staticFiles, "static")
 	if err != nil {
 		panic(err) // the files are embedded, so this can only be a build mistake
@@ -140,7 +140,7 @@ func newApp(db *sql.DB, now func() time.Time, inbox *emergencyConfig) http.Handl
 
 	if inbox != nil {
 		mux.HandleFunc("GET /api/emergency/sync", handleEmergencyStatus(db))
-		mux.HandleFunc("POST /api/emergency/sync", handleEmergencySync(newEmergencyInbox(db, now, *inbox)))
+		mux.HandleFunc("POST /api/emergency/sync", handleEmergencySync(inbox))
 	}
 
 	mux.HandleFunc("GET /api/backup", handleBackup(db))

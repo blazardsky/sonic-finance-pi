@@ -46,6 +46,10 @@ type testApp struct {
 	// assert on SQL: that is still on the far side of the seam.
 	db *sql.DB
 
+	// inbox is the app's Emergency inbox, nil when not configured, so a test
+	// can drive the daily timer's decision without waiting a day.
+	inbox *emergencyInbox
+
 	// The clock is read by the server goroutine and written by the test
 	// goroutine, so it is guarded. Move it with setNow.
 	mu  sync.Mutex
@@ -73,7 +77,10 @@ func newTestAppWith(t *testing.T, inbox *emergencyConfig) *testApp {
 	}
 
 	a := &testApp{now: testClock, password: pw, db: db}
-	a.Server = httptest.NewServer(newApp(db, a.clock, inbox))
+	if inbox != nil {
+		a.inbox = newEmergencyInbox(db, a.clock, *inbox)
+	}
+	a.Server = httptest.NewServer(newApp(db, a.clock, a.inbox))
 	t.Cleanup(a.Server.Close)
 	a.useCookies()
 

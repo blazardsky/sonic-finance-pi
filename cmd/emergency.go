@@ -76,6 +76,11 @@ type emergencySyncStatus struct {
 	Error               string `json:"error"`
 	SnapshotError       string `json:"snapshot_error"` // a refused snapshot alone does not fail a sync
 	ConsecutiveFailures int    `json:"consecutive_failures"`
+	// The Dashboard's warnings: imported entries the Worker still holds at their
+	// third sync (story 15), and entries left in the inbox because their
+	// Category is gone or the checks refused them (story 17).
+	StillInInbox int `json:"still_in_inbox"`
+	NotImported  int `json:"not_imported"`
 }
 
 func readEmergencySyncStatus(db *sql.DB) (emergencySyncStatus, error) {
@@ -169,11 +174,12 @@ func (x *emergencyInbox) sync() (emergencySyncStatus, error) {
 		log.Printf("emergency inbox: snapshot not sent, retried next sync: %v", err)
 		s.SnapshotError = err.Error()
 	}
-	s.Imported, err = x.run()
-	if err != nil {
+	if err := x.run(&s); err != nil {
 		log.Printf("emergency inbox: sync failed: %v", err)
 		s.Error = err.Error()
 		s.ConsecutiveFailures = prev.ConsecutiveFailures + 1
+		// A failed sync learned nothing about the inbox: its warnings stand.
+		s.StillInInbox, s.NotImported = prev.StillInInbox, prev.NotImported
 	}
 	encoded, err := json.Marshal(s)
 	if err != nil {
@@ -182,44 +188,104 @@ func (x *emergencyInbox) sync() (emergencySyncStatus, error) {
 	return s, setSetting(x.db, emergencySyncKey, string(encoded))
 }
 
+// emergencySyncEvery is the daily sync's period, counted from the last attempt
+// (manual ones included) rather than set to an hour of the day: the Pi Zero
+// may boot with no idea what hour it is (spec's Pi decisions).
+const emergencySyncEvery = 24 * time.Hour
+
+// clockRetry is how soon the timer asks again while the clock is unset.
+const clockRetry = 5 * time.Minute
+
+// syncDaily is the in-process daily timer: its first pass is the startup
+// catch-up. It sleeps on Go's monotonic clock and re-reads the wall clock on
+// waking, so a clock set by NTP meanwhile is picked up at the next pass.
+func (x *emergencyInbox) syncDaily() {
+	for {
+		time.Sleep(x.syncIfDue())
+	}
+}
+
+// syncIfDue syncs when the last attempt is 24 h old or there was none, and says
+// how long to wait before asking again. With the clock unset (clockSane) it
+// neither syncs nor trusts a due time: imports would be stamped 1970 and the
+// last attempt would read as decades old, so it waits for network time.
+func (x *emergencyInbox) syncIfDue() time.Duration {
+	if !clockSane(x.now) {
+		return clockRetry
+	}
+	s, err := readEmergencySyncStatus(x.db)
+	if err != nil {
+		log.Printf("emergency inbox: last sync unreadable, syncing now: %v", err)
+	}
+	// An unparsable time is "never". One in the future means the clock went
+	// back: waiting for it would have no bound, so that is a sync now too.
+	if last, err := time.Parse(time.RFC3339, s.LastSyncAt); err == nil {
+		if wait := emergencySyncEvery - x.now().Sub(last); wait > 0 && wait <= emergencySyncEvery {
+			return wait
+		}
+	}
+	if _, err := x.sync(); err != nil {
+		log.Printf("emergency inbox: sync outcome not saved: %v", err)
+	}
+	return emergencySyncEvery
+}
+
 // run is the rest of a sync after the snapshot: fetch the pending list, import
 // what was never imported, then delete from the Worker everything already on
 // the Pi. It fails only when the pending list could not be fetched (spec's
 // Settled rules): a failed delete is logged and retried next sync.
-func (x *emergencyInbox) run() (int, error) {
+func (x *emergencyInbox) run(s *emergencySyncStatus) error {
 	var pending []emergencyEntry
 	if err := x.call(http.MethodGet, "/api/pending", nil, &pending); err != nil {
-		return 0, err
+		return err
+	}
+	returned := []string{}
+	for _, p := range pending {
+		returned = append(returned, p.UUID)
+	}
+	uuids, err := json.Marshal(returned)
+	if err != nil {
+		return err
 	}
 	// The pending list is in, so this sync is a successful one: every entry
-	// imported before it has now lived through one more.
+	// imported before it has now lived through one more. A row at its third
+	// sync (counts 0, 1, 2) that the Worker no longer returns has done its job
+	// (spec's Schema).
 	if _, err := x.db.Exec(`UPDATE emergency_import SET syncs_since = syncs_since + 1`); err != nil {
-		return 0, err
+		return err
+	}
+	if _, err := x.db.Exec(`DELETE FROM emergency_import WHERE syncs_since >= 2
+		AND uuid NOT IN (SELECT value FROM json_each(?))`, string(uuids)); err != nil {
+		return err
 	}
 
-	imported := 0
 	onPi := []string{}
 	for _, p := range pending {
 		var seen int
 		if err := x.db.QueryRow(`SELECT COUNT(*) FROM emergency_import WHERE uuid = ?`, p.UUID).Scan(&seen); err != nil {
-			return imported, err
+			return err
 		}
 		if seen == 0 {
 			if err := x.importEntry(p); err != nil {
 				// A missing Category or a refused entry stays on the Worker (story 17).
 				log.Printf("emergency inbox: entry %s not imported, left in the inbox: %v", p.UUID, err)
+				s.NotImported++
 				continue
 			}
-			imported++
+			s.Imported++
 		}
 		onPi = append(onPi, p.UUID)
 	}
-	if len(onPi) > 0 {
-		if err := x.call(http.MethodPost, "/api/delete", map[string][]string{"uuids": onPi}, nil); err != nil {
-			log.Printf("emergency inbox: delete failed, retried next sync: %v", err)
-		}
+	if len(onPi) == 0 {
+		return nil
 	}
-	return imported, nil
+	if err := x.call(http.MethodPost, "/api/delete", map[string][]string{"uuids": onPi}, nil); err != nil {
+		log.Printf("emergency inbox: delete failed, retried next sync: %v", err)
+		// Still in the inbox after this sync's delete: story 15 once at count 2.
+		return x.db.QueryRow(`SELECT COUNT(*) FROM emergency_import WHERE syncs_since >= 2
+			AND uuid IN (SELECT value FROM json_each(?))`, string(uuids)).Scan(&s.StillInInbox)
+	}
+	return nil
 }
 
 // pushSnapshot replaces the Worker's Category and Payer lists with the Pi's:

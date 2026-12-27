@@ -69,6 +69,7 @@ import type {
   BudgetReport,
   Category,
   DailyCategoryTotal,
+  EmergencySync,
   EstimateReport,
   MonthRow,
   Pending,
@@ -194,6 +195,8 @@ export function Dashboard({
           {error}
         </p>
       )}
+
+      <EmergencyInboxBanner />
 
       {loading ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -1106,6 +1109,41 @@ function RecentList({
         )}
       </CardContent>
     </Card>
+  )
+}
+
+// The Emergency inbox's warnings (stories 15–17), from the same status the
+// Settings card reads. That endpoint only exists when the inbox is configured,
+// so an unconfigured household, or one with nothing to warn about, sees no
+// banner at all.
+function EmergencyInboxBanner() {
+  const [status, setStatus] = useState<EmergencySync | null>(null)
+  useEffect(() => {
+    apiJSON<EmergencySync>("/api/emergency/sync")
+      .then(setStatus)
+      .catch(() => setStatus(null))
+  }, [])
+  if (!status) return null
+  const warnings: string[] = []
+  if (status.still_in_inbox > 0)
+    warnings.push(t.inboxStillThere(status.still_in_inbox))
+  if (status.consecutive_failures >= 3)
+    warnings.push(
+      t.inboxSyncsFailing(status.consecutive_failures, status.error)
+    )
+  if (status.not_imported > 0)
+    warnings.push(t.inboxNotImported(status.not_imported))
+  if (warnings.length === 0) return null
+  return (
+    <Alert variant="destructive">
+      <RiErrorWarningLine />
+      <AlertTitle>{t.emergencyInbox}</AlertTitle>
+      <AlertDescription>
+        {warnings.map((w) => (
+          <p key={w}>{w}</p>
+        ))}
+      </AlertDescription>
+    </Alert>
   )
 }
 

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 )
 
 // The seam for the Emergency inbox is the Worker API (spec's "Worker API"):
@@ -143,6 +144,8 @@ type syncStatusJSON struct {
 	Imported            int    `json:"imported"`
 	Error               string `json:"error"`
 	SnapshotError       string `json:"snapshot_error"`
+	StillInInbox        int    `json:"still_in_inbox"`
+	NotImported         int    `json:"not_imported"`
 	ConsecutiveFailures int    `json:"consecutive_failures"`
 }
 
@@ -275,6 +278,92 @@ func TestAFailedDeleteStillCountsAndIsRetriedWithoutReimporting(t *testing.T) {
 	}
 }
 
+func (f *fakeWorker) setFailDelete(fail bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failDelete = fail
+}
+
+// Story 15: an imported entry the Worker will not delete is still in the
+// inbox at its third sync (counts 0, 1, 2), and the household is told so.
+func TestAnEntryStillInTheInboxAtItsThirdSyncIsAWarning(t *testing.T) {
+	worker := newFakeWorker(t)
+	a := newInboxApp(t, worker)
+	spesa := a.createCategoryNamed(t, "Spesa")
+	worker.setPending([]pendingEntry{{UUID: "u-1", Kind: "expense", AmountCents: 1200, CategoryID: spesa.ID,
+		Date: "2026-03-10", Payer: "Nicco"}})
+	worker.setFailDelete(true)
+
+	for i := 1; i <= 2; i++ {
+		if got := a.syncNow(t); got.StillInInbox != 0 {
+			t.Errorf("sync %d = %+v, want no warning yet", i, got)
+		}
+	}
+	if got := a.syncNow(t); got.StillInInbox != 1 {
+		t.Errorf("third sync = %+v, want 1 entry still in the inbox", got)
+	}
+	var status syncStatusJSON
+	a.get(t, "/api/emergency/sync", &status)
+	if status.StillInInbox != 1 {
+		t.Errorf("GET status = %+v, want the warning", status)
+	}
+
+	// A failed sync knows nothing new: the warning stays.
+	worker.mu.Lock()
+	worker.down = true
+	worker.mu.Unlock()
+	if got := a.syncNow(t); got.StillInInbox != 1 {
+		t.Errorf("failed sync = %+v, want the warning kept", got)
+	}
+	worker.mu.Lock()
+	worker.down = false
+	worker.mu.Unlock()
+
+	// Removed by hand from the inbox: the warning clears.
+	worker.setPending(nil)
+	if got := a.syncNow(t); got.StillInInbox != 0 {
+		t.Errorf("after removal by hand = %+v, want no warning", got)
+	}
+	if n := len(a.expenses(t)); n != 1 {
+		t.Errorf("expenses = %d, want the one import", n)
+	}
+}
+
+// An emergency_import row guards its UUID against a second import through the
+// three syncs it lives (counts 0, 1, 2); the Worker returning it again after
+// that is a new entry as far as the Pi can tell. Observed from outside: a UUID
+// that comes back is imported again only once its row was pruned.
+func TestImportRecordsArePrunedAtTheThirdSyncOnceGoneFromTheInbox(t *testing.T) {
+	entry := func(id int64) []pendingEntry {
+		return []pendingEntry{{UUID: "u-1", Kind: "expense", AmountCents: 1200, CategoryID: id,
+			Date: "2026-03-10", Payer: "Nicco"}}
+	}
+	for _, tc := range []struct {
+		name         string
+		emptySyncs   int
+		wantExpenses int
+	}{
+		{"kept through the second sync", 1, 1},
+		{"pruned at the third", 2, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			worker := newFakeWorker(t)
+			a := newInboxApp(t, worker)
+			spesa := a.createCategoryNamed(t, "Spesa")
+			worker.setPending(entry(spesa.ID))
+			a.syncNow(t) // imported and deleted from the Worker
+			for range tc.emptySyncs {
+				a.syncNow(t)
+			}
+			worker.setPending(entry(spesa.ID))
+			a.syncNow(t)
+			if n := len(a.expenses(t)); n != tc.wantExpenses {
+				t.Errorf("expenses = %d, want %d", n, tc.wantExpenses)
+			}
+		})
+	}
+}
+
 func TestAnEntryWithAMissingCategoryStaysInTheInbox(t *testing.T) {
 	worker := newFakeWorker(t)
 	a := newInboxApp(t, worker)
@@ -289,8 +378,8 @@ func TestAnEntryWithAMissingCategoryStaysInTheInbox(t *testing.T) {
 		{UUID: "u-ok", Kind: "expense", AmountCents: 700, CategoryID: spesa.ID, Date: "2026-03-10", Payer: "Nicco"},
 	})
 
-	if got := a.syncNow(t); got.Error != "" || got.Imported != 1 {
-		t.Errorf("sync = %+v, want only the valid entry imported", got)
+	if got := a.syncNow(t); got.Error != "" || got.Imported != 1 || got.NotImported != 2 {
+		t.Errorf("sync = %+v, want only the valid entry imported and 2 reported as not imported", got)
 	}
 	exps := a.expenses(t)
 	if len(exps) != 1 || exps[0].AmountCents != 700 {
@@ -312,9 +401,10 @@ func TestAFailedSyncIsRecordedAndCountedUntilOneSucceeds(t *testing.T) {
 	worker.mu.Unlock()
 
 	a.syncNow(t)
-	got := a.syncNow(t)
-	if got.Error == "" || got.ConsecutiveFailures != 2 || got.LastSyncAt == "" {
-		t.Errorf("after two failures = %+v, want an error and 2 consecutive failures", got)
+	a.syncNow(t)
+	got := a.syncNow(t) // the third in a row: the Dashboard's story 16 warning
+	if got.Error == "" || got.ConsecutiveFailures != 3 || got.LastSyncAt == "" {
+		t.Errorf("after three failures = %+v, want an error and 3 consecutive failures", got)
 	}
 	var status syncStatusJSON
 	a.get(t, "/api/emergency/sync", &status)
@@ -355,6 +445,57 @@ func TestARefusedSnapshotIsReportedButDoesNotFailTheSync(t *testing.T) {
 	got := a.syncNow(t)
 	if got.Error != "" || got.Imported != 1 || got.SnapshotError == "" || got.ConsecutiveFailures != 0 {
 		t.Errorf("sync with a refused snapshot = %+v, want 1 imported, no error, a snapshot error", got)
+	}
+}
+
+func (f *fakeWorker) requestCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.requests
+}
+
+// Story 9: the daily sync runs 24 h after the last attempt, whoever made it,
+// and once at startup when the last one is older than that or never happened.
+func TestTheDailySyncRuns24HoursAfterTheLastAttempt(t *testing.T) {
+	worker := newFakeWorker(t)
+	a := newInboxApp(t, worker)
+
+	if wait := a.inbox.syncIfDue(); wait != 24*time.Hour || worker.requestCount() == 0 {
+		t.Fatalf("never synced: waited %v after %d requests, want a sync and 24h", wait, worker.requestCount())
+	}
+	synced := worker.requestCount()
+
+	a.moveClock(testClock.Add(23 * time.Hour))
+	if wait := a.inbox.syncIfDue(); wait != time.Hour || worker.requestCount() != synced {
+		t.Errorf("23h later: wait %v, requests %d; want no sync and 1h to go", wait, worker.requestCount())
+	}
+
+	a.syncNow(t) // a manual sync is an attempt too
+	synced = worker.requestCount()
+	a.moveClock(testClock.Add(25 * time.Hour))
+	if wait := a.inbox.syncIfDue(); wait != 22*time.Hour || worker.requestCount() != synced {
+		t.Errorf("2h after a manual sync: wait %v, requests %d; want no sync and 22h to go", wait, worker.requestCount())
+	}
+
+	a.moveClock(testClock.Add(47 * time.Hour))
+	if wait := a.inbox.syncIfDue(); wait != 24*time.Hour || worker.requestCount() == synced {
+		t.Errorf("24h after the manual sync: wait %v, want a sync and 24h", wait)
+	}
+}
+
+// A Pi Zero booted without network time reads 1970: neither a sync nor a due
+// time is computed from that clock, it is asked again shortly instead.
+func TestTheDailySyncWaitsForASaneClock(t *testing.T) {
+	worker := newFakeWorker(t)
+	a := newInboxApp(t, worker)
+	a.moveClock(time.Date(1970, 1, 1, 0, 0, 10, 0, time.UTC))
+
+	if wait := a.inbox.syncIfDue(); wait <= 0 || wait >= time.Hour || worker.requestCount() != 0 {
+		t.Errorf("unset clock: wait %v, requests %d; want no sync and a short retry", wait, worker.requestCount())
+	}
+	a.moveClock(testClock)
+	if a.inbox.syncIfDue(); worker.requestCount() == 0 {
+		t.Errorf("clock set, never synced: want the catch-up sync")
 	}
 }
 
