@@ -1,0 +1,18 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "emergency-inbox",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	// Preview URLs would be a second hostname outside the Access application.
+	"preview_urls": false,
+	// PI_URL (the "back to the app" link) is a secret, so the hostname never lands in git.
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "emergency-inbox",
+			// Placeholder: replace with the id printed by `wrangler d1 create` at deploy.
+			"database_id": "00000000-0000-0000-0000-000000000000",
+			"migrations_dir": "migrations"
+		}
+	]
+}
