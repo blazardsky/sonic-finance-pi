@@ -721,6 +721,19 @@ export const t = {
   trackerUnitShort: (unit: string) =>
     unit === "kg" ? "kg" : unit === "lt" ? "lt" : "pz",
 
+  // Emergency inbox — the Worker that takes entries while the Pi is down.
+  emergencyInbox: "Inbox di emergenza",
+  emergencyInboxHint:
+    "Importa le spese e le entrate registrate mentre l'app non era raggiungibile, e aggiorna le categorie e le persone che l'inbox propone.",
+  syncNow: "Sincronizza ora",
+  neverSynced: "Mai sincronizzata.",
+  lastSyncImported: (when: string, n: number) =>
+    `Ultima sincronizzazione ${when}: ${n === 1 ? "1 voce importata" : `${n} voci importate`}.`,
+  lastSyncFailed: (when: string, error: string) =>
+    `Ultima sincronizzazione ${when} non riuscita: ${error}`,
+  snapshotNotSent: (error: string) =>
+    `Categorie e persone non aggiornate sull'inbox: ${error}`,
+
   // Backup — a button, then the copying is yours. The spreadsheet had no
   // way out; a .db and two CSVs are the way out of this app.
   backupAndExport: "Backup ed esportazione",

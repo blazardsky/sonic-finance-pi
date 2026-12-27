@@ -192,6 +192,16 @@ export type Item = {
 // The two short configured lists the Expense form picks from, plus Target and
 // Goal (ticket 04) riding the same settings payload — household-set figures,
 // not lists, but read/written the same way.
+// The Emergency inbox's last sync, from GET/POST /api/emergency/sync. The
+// endpoint does not exist when the inbox is not configured.
+export type EmergencySync = {
+  last_sync_at: string // "" before the first sync
+  imported: number
+  error: string // "" when the last sync succeeded
+  snapshot_error: string // the Worker refused the Category/Payer lists
+  consecutive_failures: number
+}
+
 export type Lists = {
   payers: string[]
   payment_methods: string[]

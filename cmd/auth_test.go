@@ -147,7 +147,7 @@ func TestThePasswordSurvivesARestart(t *testing.T) {
 	a := newTestApp(t)
 
 	restarted := &testApp{now: testClock, password: a.password}
-	restarted.Server = httptest.NewServer(newApp(a.db, restarted.clock))
+	restarted.Server = httptest.NewServer(newApp(a.db, restarted.clock, nil))
 	defer restarted.Server.Close()
 	restarted.useCookies()
 	restarted.login(t)

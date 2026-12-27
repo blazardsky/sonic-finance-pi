@@ -16,7 +16,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { api, apiJSON } from "@/lib/api"
 import { toCents, toTyped } from "@/lib/money"
 import { t } from "@/lib/strings"
-import type { Lists } from "@/types"
+import type { EmergencySync, Lists } from "@/types"
 
 // Adding a Payer used to mean an SSH session. This screen is the whole of what
 // that took: the two configured lists, and the password.
@@ -232,6 +232,7 @@ export function Settings() {
         <div>
           <PasswordForm />
           <BackupLinks />
+          <EmergencyInbox />
         </div>
       </div>
     </div>
@@ -342,6 +343,83 @@ function BackupLinks() {
         </Button>
         <Button asChild size="lg" variant="outline">
           <a href="/api/export/incomes.csv">{t.exportIncomes}</a>
+        </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
+const syncTime = (iso: string) =>
+  new Date(iso).toLocaleString("it-IT", {
+    dateStyle: "short",
+    timeStyle: "short",
+  })
+
+// "Sincronizza ora" and the last sync's outcome. The endpoint only exists when
+// the Pi has the inbox configured, so anything but a status hides the card:
+// an unconfigured household sees this screen exactly as before.
+function EmergencyInbox() {
+  const [status, setStatus] = useState<EmergencySync | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+
+  useEffect(() => {
+    apiJSON<EmergencySync>("/api/emergency/sync")
+      .then(setStatus)
+      .catch(() => setStatus(null))
+  }, [])
+
+  async function syncNow() {
+    setBusy(true)
+    setError("")
+    try {
+      setStatus(
+        await apiJSON<EmergencySync>("/api/emergency/sync", { method: "POST" })
+      )
+    } catch {
+      setError(t.serverUnreachable)
+    }
+    setBusy(false)
+  }
+
+  if (!status) return null
+  return (
+    <Card className="w-full max-w-md">
+      <CardHeader>
+        <CardTitle>{t.emergencyInbox}</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        <p className="text-sm text-muted-foreground">{t.emergencyInboxHint}</p>
+        {status.last_sync_at === "" ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            {t.neverSynced}
+          </p>
+        ) : status.error ? (
+          <p role="alert" className="text-sm text-destructive">
+            {t.lastSyncFailed(syncTime(status.last_sync_at), status.error)}
+          </p>
+        ) : (
+          <>
+            <p role="status" className="text-sm text-muted-foreground">
+              {t.lastSyncImported(
+                syncTime(status.last_sync_at),
+                status.imported
+              )}
+            </p>
+            {status.snapshot_error && (
+              <p role="alert" className="text-sm text-destructive">
+                {t.snapshotNotSent(status.snapshot_error)}
+              </p>
+            )}
+          </>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <Button size="lg" onClick={syncNow} disabled={busy}>
+          {t.syncNow}
         </Button>
       </CardContent>
     </Card>

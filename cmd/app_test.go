@@ -54,6 +54,13 @@ type testApp struct {
 
 func newTestApp(t *testing.T) *testApp {
 	t.Helper()
+	return newTestAppWith(t, nil)
+}
+
+// newTestAppWith is newTestApp with an Emergency inbox configured; nil is the
+// unconfigured app every other test runs.
+func newTestAppWith(t *testing.T, inbox *emergencyConfig) *testApp {
+	t.Helper()
 	db, err := openDB(filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatalf("openDB: %v", err)
@@ -66,7 +73,7 @@ func newTestApp(t *testing.T) *testApp {
 	}
 
 	a := &testApp{now: testClock, password: pw, db: db}
-	a.Server = httptest.NewServer(newApp(db, a.clock))
+	a.Server = httptest.NewServer(newApp(db, a.clock, inbox))
 	t.Cleanup(a.Server.Close)
 	a.useCookies()
 

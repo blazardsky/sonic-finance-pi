@@ -37,7 +37,14 @@ func main() {
 		logClockUnset(time.Now)
 	}
 
-	handler := newApp(db, time.Now)
+	inbox, err := emergencyConfigFromEnv()
+	if err != nil {
+		log.Print(err)
+	} else if inbox != nil {
+		log.Printf("emergency inbox: syncing with %s", inbox.URL)
+	}
+
+	handler := newApp(db, time.Now, inbox)
 	certFile, keyFile := os.Getenv("TLS_CERT_FILE"), os.Getenv("TLS_KEY_FILE")
 	if certFile != "" && keyFile != "" {
 		log.Printf("listening on :8443 with TLS (schema version %d)", schemaVersion)

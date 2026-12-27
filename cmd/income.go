@@ -224,22 +224,30 @@ func handleCreateIncome(db *sql.DB, now func() time.Time) http.HandlerFunc {
 			return
 		}
 
-		res, err := db.Exec(`INSERT INTO income
-			(amount_cents, category_id, client_id, payer, payment_date, invoice_sent_date, note, holding_id, contract_id, bollo_fattura, invoice_number, extra_cents, quantity, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			in.AmountCents, in.CategoryID, in.ClientID, in.Payer,
-			nullDate(in.PaymentDate), nullDate(in.InvoiceSentDate), in.Note, in.HoldingID, in.ContractID, in.BolloFattura, in.InvoiceNumber, in.ExtraCents, in.Quantity,
-			now().Format(time.RFC3339))
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return
-		}
-		if in.ID, err = res.LastInsertId(); err != nil {
+		if err := insertIncome(db, &in, now); err != nil {
 			writeError(w, http.StatusInternalServerError, err)
 			return
 		}
 		writeJSON(w, http.StatusCreated, in)
 	}
+}
+
+// insertIncome writes a checked Income and sets in.ID — on db directly, or in
+// the Emergency inbox import's transaction, so both save it the same way.
+func insertIncome(db interface {
+	Exec(string, ...any) (sql.Result, error)
+}, in *income, now func() time.Time) error {
+	res, err := db.Exec(`INSERT INTO income
+		(amount_cents, category_id, client_id, payer, payment_date, invoice_sent_date, note, holding_id, contract_id, bollo_fattura, invoice_number, extra_cents, quantity, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		in.AmountCents, in.CategoryID, in.ClientID, in.Payer,
+		nullDate(in.PaymentDate), nullDate(in.InvoiceSentDate), in.Note, in.HoldingID, in.ContractID, in.BolloFattura, in.InvoiceNumber, in.ExtraCents, in.Quantity,
+		now().Format(time.RFC3339))
+	if err != nil {
+		return err
+	}
+	in.ID, err = res.LastInsertId()
+	return err
 }
 
 // handlePatchIncome edits one. Decoding onto the stored Income is what makes

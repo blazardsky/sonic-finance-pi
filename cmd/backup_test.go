@@ -56,7 +56,7 @@ func TestABackupIsAWorkingCopyOfTheDatabase(t *testing.T) {
 	t.Cleanup(func() { db.Close() })
 
 	restored := &testApp{now: testClock, password: a.password, db: db}
-	restored.Server = httptest.NewServer(newApp(db, restored.clock))
+	restored.Server = httptest.NewServer(newApp(db, restored.clock, nil))
 	t.Cleanup(restored.Close)
 	restored.useCookies()
 	restored.login(t)

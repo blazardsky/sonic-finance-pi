@@ -378,25 +378,7 @@ func handleCreateExpense(db *sql.DB, now func() time.Time) http.HandlerFunc {
 		}
 		defer tx.Rollback()
 
-		res, err := tx.Exec(`INSERT INTO expense
-			(occurred_on, amount_cents, category_id, store, payer, payment_method, note,
-			 tax_year, holding_id, subcategory_id, quantity, spending_intent, refunded, refund_received_on, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			e.OccurredOn, e.AmountCents, e.CategoryID, e.Store, e.Payer, e.PaymentMethod,
-			e.Note, nullYear(e.TaxYear), e.HoldingID, e.SubcategoryID, e.Quantity, e.SpendingIntent, e.Refunded, e.RefundReceivedOn, now().Format(time.RFC3339))
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return
-		}
-		if e.ID, err = res.LastInsertId(); err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return
-		}
-		if err := syncStoreFTS(tx, e.Store); err != nil {
-			writeError(w, http.StatusInternalServerError, err)
-			return
-		}
-		if err := insertItems(tx, e.ID, e.Items); err != nil {
+		if err := insertExpense(tx, &e, now); err != nil {
 			writeError(w, http.StatusInternalServerError, err)
 			return
 		}
@@ -406,6 +388,28 @@ func handleCreateExpense(db *sql.DB, now func() time.Time) http.HandlerFunc {
 		}
 		writeJSON(w, http.StatusCreated, e)
 	}
+}
+
+// insertExpense writes a checked Expense, its breakdown and its store
+// suggestion inside tx, and sets e.ID. Shared by the create handler and the
+// Emergency inbox import, so an imported Expense is saved exactly as a typed one.
+func insertExpense(tx *sql.Tx, e *expense, now func() time.Time) error {
+	res, err := tx.Exec(`INSERT INTO expense
+		(occurred_on, amount_cents, category_id, store, payer, payment_method, note,
+		 tax_year, holding_id, subcategory_id, quantity, spending_intent, refunded, refund_received_on, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		e.OccurredOn, e.AmountCents, e.CategoryID, e.Store, e.Payer, e.PaymentMethod,
+		e.Note, nullYear(e.TaxYear), e.HoldingID, e.SubcategoryID, e.Quantity, e.SpendingIntent, e.Refunded, e.RefundReceivedOn, now().Format(time.RFC3339))
+	if err != nil {
+		return err
+	}
+	if e.ID, err = res.LastInsertId(); err != nil {
+		return err
+	}
+	if err := syncStoreFTS(tx, e.Store); err != nil {
+		return err
+	}
+	return insertItems(tx, e.ID, e.Items)
 }
 
 const expenseSelect = `SELECT id, occurred_on, amount_cents, category_id,
