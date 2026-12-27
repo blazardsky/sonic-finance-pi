@@ -23,6 +23,10 @@ This changes the household's Cloudflare account, which also has other Access app
 
 ## Notes
 
+- **Order matters:** the Worker has no auth of its own. Create the Access application before, or immediately after, the first deploy, and before any real entry is logged.
+- From `worker/`: `pnpm install`, `wrangler d1 create emergency-inbox`, put the returned id in `wrangler.jsonc` in place of the all-zero `database_id`, `wrangler d1 migrations apply DB --remote`, `wrangler secret put PI_URL` (the Pi's address, for the "Torna all'app" link; without it the link is hidden), `wrangler deploy`.
+- Worker name `emergency-inbox`, D1 binding `DB`. `preview_urls` is already false. If a custom domain is used, also set `workers_dev: false`, so no second, unprotected `*.workers.dev` hostname remains; either way, Access must cover the hostname actually served.
+
 - Spec: "Solution", "Implementation Decisions → Access".
 
 ## Acceptance
