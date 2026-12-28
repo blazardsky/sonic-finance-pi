@@ -33,18 +33,29 @@ export function readEntry(fields: Record<string, string>, snapshot: Snapshot): N
 
 	const store = kind === "expense" ? get("store") : "";
 	const note = get("note");
-	if (payer.length > MAX_SHORT || store.length > MAX_SHORT || note.length > MAX_NOTE) return "Testo troppo lungo.";
+	if (chars(payer) > MAX_SHORT || chars(store) > MAX_SHORT || chars(note) > MAX_NOTE) return "Testo troppo lungo.";
 
 	return { kind, amount_cents, category_id: category.id, date, store, payer, note };
 }
 
-const isLabel = (v: unknown) => typeof v === "string" && v.trim() !== "" && v.length <= MAX_SHORT;
+// Characters, not UTF-16 code units: an emoji counts as one, as it does on the Pi.
+export const chars = (s: string) => [...s].length;
 
-export function readSnapshotBody(body: any): Snapshot | null {
+const isLabel = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
+const fits = (s: string) => chars(s) <= MAX_SHORT;
+
+export type Dropped = { categories: number[]; payers: string[] };
+
+/** Returns the snapshot to store and the over-long names left out of it, or null for a malformed body. */
+export function readSnapshotBody(body: any): { snapshot: Snapshot; dropped: Dropped } | null {
 	const { categories, payers } = body ?? {};
 	if (!Array.isArray(categories) || !Array.isArray(payers) || !payers.every(isLabel)) return null;
 	const valid = categories.every(
 		(c) => Number.isSafeInteger(c?.id) && c.id > 0 && isLabel(c.name) && ["expense", "income", "both"].includes(c.applies_to),
 	);
-	return valid ? { categories, payers } : null;
+	if (!valid) return null;
+	return {
+		snapshot: { categories: categories.filter((c) => fits(c.name)), payers: payers.filter(fits) },
+		dropped: { categories: categories.filter((c) => !fits(c.name)).map((c) => c.id), payers: payers.filter((p) => !fits(p)) },
+	};
 }

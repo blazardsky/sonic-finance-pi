@@ -66,12 +66,12 @@ export default {
 			}
 
 			case "PUT /api/snapshot": {
-				const snapshot = readSnapshotBody(await readJson(request));
-				if (!snapshot) return new Response("Bad request", { status: 400 });
+				const read = readSnapshotBody(await readJson(request));
+				if (!read) return new Response("Bad request", { status: 400 });
 				await env.DB.prepare("INSERT OR REPLACE INTO snapshot (id, categories, payers) VALUES (1, ?, ?)")
-					.bind(JSON.stringify(snapshot.categories), JSON.stringify(snapshot.payers))
+					.bind(JSON.stringify(read.snapshot.categories), JSON.stringify(read.snapshot.payers))
 					.run();
-				return new Response(null, { status: 204 });
+				return Response.json({ dropped: read.dropped });
 			}
 
 			default:

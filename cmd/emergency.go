@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -74,7 +76,7 @@ type emergencySyncStatus struct {
 	LastSyncAt          string `json:"last_sync_at"`
 	Imported            int    `json:"imported"`
 	Error               string `json:"error"`
-	SnapshotError       string `json:"snapshot_error"` // a refused snapshot alone does not fail a sync
+	SnapshotError       string `json:"snapshot_error"` // a refused snapshot, or names it left out; neither fails a sync
 	ConsecutiveFailures int    `json:"consecutive_failures"`
 	// The Dashboard's warnings: imported entries the Worker still holds at their
 	// third sync (story 15), and entries left in the inbox because their
@@ -171,7 +173,7 @@ func (x *emergencyInbox) sync() (emergencySyncStatus, error) {
 	}
 	s := emergencySyncStatus{LastSyncAt: x.now().Format(time.RFC3339)}
 	if err := x.pushSnapshot(); err != nil {
-		log.Printf("emergency inbox: snapshot not sent, retried next sync: %v", err)
+		log.Printf("emergency inbox: snapshot not (fully) sent, retried next sync: %v", err)
 		s.SnapshotError = err.Error()
 	}
 	if err := x.run(&s); err != nil {
@@ -318,7 +320,41 @@ func (x *emergencyInbox) pushSnapshot() error {
 	if err != nil {
 		return err
 	}
-	return x.call(http.MethodPut, "/api/snapshot", map[string]any{"categories": categories, "payers": payers}, nil)
+	var res struct {
+		Dropped struct {
+			Categories []int64  `json:"categories"`
+			Payers     []string `json:"payers"`
+		} `json:"dropped"`
+	}
+	err = x.call(http.MethodPut, "/api/snapshot", map[string]any{"categories": categories, "payers": payers}, &res)
+	if errors.Is(err, io.EOF) {
+		return nil // an empty answer (a Worker from before the dropped list) dropped nothing
+	}
+	if err != nil {
+		return err
+	}
+	// The Worker leaves out names over 100 characters and keeps the rest.
+	var names []string
+	for _, c := range categories {
+		if slices.Contains(res.Dropped.Categories, c.ID) {
+			names = append(names, "categoria «"+shorten(c.Name)+"»")
+		}
+	}
+	for _, p := range res.Dropped.Payers {
+		names = append(names, "persona «"+shorten(p)+"»")
+	}
+	if len(names) > 0 {
+		return fmt.Errorf("nomi oltre 100 caratteri, non inviati: %s", strings.Join(names, ", "))
+	}
+	return nil
+}
+
+// shorten keeps a dropped name recognisable without repeating all of it.
+func shorten(name string) string {
+	if r := []rune(name); len(r) > 30 {
+		return string(r[:30]) + "…"
+	}
+	return name
 }
 
 // importEntry saves one entry through the same checks and insert as the create

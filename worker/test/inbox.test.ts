@@ -23,8 +23,10 @@ const options = async (kind: string) =>
 	[...(await (await call(`/?kind=${kind}`)).text()).matchAll(/<option[^>]*>([^<]*)<\/option>/g)].map((m) => m[1]);
 
 describe("PUT /api/snapshot", () => {
-	it("answers 204 and the page offers the Categories of the chosen side", async () => {
-		expect((await putSnapshot()).status).toBe(204);
+	it("answers 200 with nothing dropped and the page offers the Categories of the chosen side", async () => {
+		const res = await putSnapshot();
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({ dropped: { categories: [], payers: [] } });
 		expect(await options("expense")).toEqual(["Scegli…", "Spesa", "Regalo", "Scegli…", "Anna", "Entrambi"]);
 		expect(await options("income")).toEqual(["Scegli…", "Freelance", "Regalo"]);
 	});
@@ -172,10 +174,29 @@ describe("PUT /api/snapshot validation", () => {
 		{ categories: [null], payers: [] },
 		{ categories: [], payers: [""] },
 		{ categories: [], payers: [3] },
-		{ categories: [], payers: ["x".repeat(101)] },
 	])("answers 400 to %j and keeps the old lists", async (body) => {
 		await putSnapshot();
 		expect((await putSnapshot(body)).status).toBe(400);
 		expect(await options("income")).toEqual(["Scegli…", "Freelance", "Regalo"]);
+	});
+});
+
+describe("PUT /api/snapshot with over-long names", () => {
+	it("drops only the Categories and Payers over 100 characters, stores the rest and says what it dropped", async () => {
+		const long = "x".repeat(101);
+		const res = await putSnapshot({
+			categories: [...snapshot.categories, { id: 7, name: long, applies_to: "expense" }],
+			payers: [...snapshot.payers, long],
+		});
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({ dropped: { categories: [7], payers: [long] } });
+		expect(await options("expense")).toEqual(["Scegli…", "Spesa", "Regalo", "Scegli…", "Anna", "Entrambi"]);
+	});
+
+	it("counts characters, not UTF-16 code units", async () => {
+		const emoji = "🍕".repeat(100); // 200 code units, 100 characters
+		const res = await putSnapshot({ categories: [{ id: 1, name: emoji, applies_to: "both" }], payers: [emoji] });
+		expect(await res.json()).toEqual({ dropped: { categories: [], payers: [] } });
+		expect(await options("income")).toEqual(["Scegli…", emoji]);
 	});
 });

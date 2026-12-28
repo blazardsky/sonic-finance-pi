@@ -5,9 +5,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 // The seam for the Emergency inbox is the Worker API (spec's "Worker API"):
@@ -91,7 +93,19 @@ func (f *fakeWorker) serve(w http.ResponseWriter, r *http.Request) {
 		var s snapshotJSON
 		json.NewDecoder(r.Body).Decode(&s)
 		f.snapshots = append(f.snapshots, s)
-		w.WriteHeader(http.StatusNoContent)
+		// The Worker's rule: names over 100 characters are left out and listed back.
+		dropped := map[string][]any{"categories": {}, "payers": {}}
+		for _, c := range s.Categories {
+			if utf8.RuneCountInString(c.Name) > 100 {
+				dropped["categories"] = append(dropped["categories"], c.ID)
+			}
+		}
+		for _, p := range s.Payers {
+			if utf8.RuneCountInString(p) > 100 {
+				dropped["payers"] = append(dropped["payers"], p)
+			}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"dropped": dropped})
 	case "POST /api/delete":
 		var body struct {
 			UUIDs []string `json:"uuids"`
@@ -461,8 +475,8 @@ func TestRejectedCredentialsFailTheSync(t *testing.T) {
 	}
 }
 
-// The Worker refuses a whole snapshot over one over-long name. The sync still
-// imports, and the refusal shows in the result.
+// The Worker refuses a malformed snapshot whole. The sync still imports, and
+// the refusal shows in the result.
 func TestARefusedSnapshotIsReportedButDoesNotFailTheSync(t *testing.T) {
 	worker := newFakeWorker(t)
 	a := newInboxApp(t, worker)
@@ -476,6 +490,41 @@ func TestARefusedSnapshotIsReportedButDoesNotFailTheSync(t *testing.T) {
 	got := a.syncNow(t)
 	if got.Error != "" || got.Imported != 1 || got.SnapshotError == "" || got.ConsecutiveFailures != 0 {
 		t.Errorf("sync with a refused snapshot = %+v, want 1 imported, no error, a snapshot error", got)
+	}
+}
+
+// Names over 100 characters are left out by the Worker and the rest is kept:
+// the sync says which ones, by name, shortened so the message stays readable.
+func TestOverLongNamesLeftOutOfTheSnapshotAreReportedByName(t *testing.T) {
+	worker := newFakeWorker(t)
+	a := newInboxApp(t, worker)
+	a.createCategoryNamed(t, "Spesa")
+	longCategory := "Categoria " + strings.Repeat("c", 100)
+	long := a.createCategoryNamed(t, longCategory)
+	longPayer := "Persona " + strings.Repeat("p", 100)
+	a.put(t, settingsPath, map[string]any{"payers": []string{"Nicco", longPayer}}, nil)
+
+	got := a.syncNow(t)
+
+	if got.Error != "" || got.SnapshotError == "" {
+		t.Fatalf("sync = %+v, want a snapshot error and no sync error", got)
+	}
+	for _, want := range []string{"Categoria ccc", "Persona ppp", "…"} {
+		if !strings.Contains(got.SnapshotError, want) {
+			t.Errorf("snapshot error %q does not mention %q", got.SnapshotError, want)
+		}
+	}
+	for _, full := range []string{longCategory, longPayer, "Spesa", "Nicco"} {
+		if strings.Contains(got.SnapshotError, full) {
+			t.Errorf("snapshot error %q names %q in full, want only the dropped ones, shortened", got.SnapshotError, full)
+		}
+	}
+
+	// Nothing dropped: no snapshot error.
+	a.put(t, settingsPath, map[string]any{"payers": []string{"Nicco"}}, nil)
+	a.patch(t, categoryPath(long.ID), map[string]any{"hidden": true}, nil)
+	if got := a.syncNow(t); got.SnapshotError != "" {
+		t.Errorf("sync with short names = %+v, want no snapshot error", got)
 	}
 }
 

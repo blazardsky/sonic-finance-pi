@@ -84,7 +84,7 @@ All under the Worker's hostname, behind Access (the Pi sends `CF-Access-Client-I
 
 - `GET /api/pending` → `[{uuid, kind, amount_cents, category_id, date, store, payer, note, created_at}]`. `kind` is `expense` or `income`; `date` is `occurred_on` for an Expense and `payment_date` for an Income; `store` is empty for Incomes.
 - `POST /api/delete` body `{"uuids": [...]}` → `204`. Unknown UUIDs are ignored.
-- `PUT /api/snapshot` body `{"categories": [{id, name, applies_to}], "payers": ["…"]}` (non-hidden Categories only; Payers as listed in Impostazioni) → `204`. Replaces both lists.
+- `PUT /api/snapshot` body `{"categories": [{id, name, applies_to}], "payers": ["…"]}` (non-hidden Categories only; Payers as listed in Impostazioni) → `200` with `{"dropped": {"categories": [ids], "payers": ["…"]}}`. Replaces both lists. A Category name or Payer over 100 characters (characters, not UTF-16 code units) is left out and listed in `dropped`, and the rest is stored; the Pi records what was dropped, by name, as the snapshot error shown in Impostazioni. A malformed body → `400`, and the old lists stay.
 
 The form page filters Categories by `applies_to` (`expense`/`income`/`both`). An Expense's payer is picked from the Payers list (the Pi refuses an Expense without one); an Income's payer stays free text.
 
