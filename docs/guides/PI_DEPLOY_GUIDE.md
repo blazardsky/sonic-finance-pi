@@ -13,12 +13,21 @@ do:
 Tagging alone builds nothing — the workflow only runs `on: release: published`.
 Watch it happen with `gh run watch`, or check the Actions tab.
 
-### One-time setup behind this (already done for this repo)
+### One-time setup behind this (once per repository; a fork repeats it)
+
+The workflow reads the Pi's Tailscale IP from the repository **variable**
+`PI_TAILSCALE_IP`, and the deploy job fails if it is empty:
+
+    gh variable set PI_TAILSCALE_IP --body <ip from `tailscale ip -4` on the Pi>
+
+It connects as the user `sonic`; change the workflow if yours differs.
 
 - **`scripts/setup-tailscale-ci.sh`** — an interactive wizard that creates the
   Tailscale OAuth client the workflow uses to join the tailnet, and stores
   its credentials as the `TS_OAUTH_CLIENT_ID` / `TS_OAUTH_CLIENT_SECRET`
-  GitHub secrets. Re-run it if those ever need rotating.
+  GitHub secrets, and sets `PI_TAILSCALE_IP`. In a fork, run it as
+  `REPO=you/your-fork ./scripts/setup-tailscale-ci.sh`. Re-run it if the
+  secrets ever need rotating.
 
   The OAuth client (Trust credentials → Credential → OAuth in the admin
   console) needs **both** scopes below set to Write, each scoped to

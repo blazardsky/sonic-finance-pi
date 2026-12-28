@@ -57,6 +57,15 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - name: Check PI_TAILSCALE_IP
+        env:
+          PI_TAILSCALE_IP: ${{ vars.PI_TAILSCALE_IP }}
+        run: |
+          if [ -z "$PI_TAILSCALE_IP" ]; then
+            echo "::error::Repository variable PI_TAILSCALE_IP is not set (gh variable set PI_TAILSCALE_IP --body <ip>)"
+            exit 1
+          fi
+
       # Same asset a human would grab by hand (see docs/guides/PI_DEPLOY_GUIDE.md) — no
       # inter-job artifact plumbing, just the release the build job above
       # just published.
@@ -79,7 +88,7 @@ jobs:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           oauth-secret: ${{ secrets.TS_OAUTH_CLIENT_SECRET }}
           tags: tag:ci-deploy
-          ping: 100.74.171.49
+          ping: ${{ vars.PI_TAILSCALE_IP }}
 
       # PI_DEPLOY_SSH_KEY is restricted server-side (see authorized_keys on
       # the Pi) to running exactly one forced command — even a leaked key
@@ -95,4 +104,4 @@ jobs:
       # encrypted, authenticated overlay.
       - name: Deploy and restart
         run: |
-          ssh -o StrictHostKeyChecking=accept-new sonic@100.74.171.49 < sonic-finance-armv6
+          ssh -o StrictHostKeyChecking=accept-new sonic@${{ vars.PI_TAILSCALE_IP }} < sonic-finance-armv6

@@ -181,8 +181,8 @@ finish() {
 # Replace the example below. Set TOTAL_STAGES to match the stages you write.
 # ──────────────────────────────────────────────────────────────────────────
 
-REPO="blazardsky/sonic-finance-pi"
-PI_TAILSCALE_IP="100.74.171.49"
+REPO="${REPO:-blazardsky/sonic-finance-pi}" # a fork: REPO=you/your-fork
+PI_TAILSCALE_IP="${PI_TAILSCALE_IP:-}"
 CI_TAG="tag:ci-deploy"
 
 TOTAL_STAGES=5
@@ -198,6 +198,15 @@ CURRENT_REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null 
 if [[ "$CURRENT_REPO" != "$REPO" ]]; then
   printf '%s✗ gh resolves to "%s", expected "%s". Run this from inside the repo, or `gh repo set-default %s`.%s\n' \
     "$RED" "$CURRENT_REPO" "$REPO" "$REPO" "$RESET"
+  exit 1
+fi
+
+# The Pi's address: from the environment, else the repo variable, else asked.
+[[ -n "$PI_TAILSCALE_IP" ]] || PI_TAILSCALE_IP="$(gh variable get PI_TAILSCALE_IP 2>/dev/null || true)"
+[[ -n "$PI_TAILSCALE_IP" ]] || ask PI_TAILSCALE_IP "Pi's Tailscale IP (run \`tailscale ip -4\` on the Pi):"
+PI_TAILSCALE_IP="$(printf '%s' "$PI_TAILSCALE_IP" | tr -d '[:space:]')"
+if [[ ! "$PI_TAILSCALE_IP" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
+  printf '%s✗ "%s" is not an IPv4 address. Re-run this script.%s\n' "$RED" "$PI_TAILSCALE_IP" "$RESET"
   exit 1
 fi
 
@@ -278,7 +287,7 @@ warn "and sends it straight to GitHub as an encrypted secret — it is never"
 warn "displayed, logged, or shown to anyone reviewing this session."
 
 # ── Stage 4: capture the values and push them to GitHub ────────────────────
-stage "GitHub secrets"
+stage "GitHub secrets and variable"
 say "Neither value has any legitimate whitespace in it, so anything picked up"
 say "by an accidental extra space or newline on copy is stripped below."
 
@@ -309,6 +318,7 @@ fi
 
 set_secret TS_OAUTH_CLIENT_ID "$TS_OAUTH_CLIENT_ID"
 set_secret TS_OAUTH_CLIENT_SECRET "$TS_OAUTH_CLIENT_SECRET"
+set_var PI_TAILSCALE_IP "$PI_TAILSCALE_IP"
 
 # ── Stage 5: verify ──────────────────────────────────────────────────────────
 stage "Verify"
@@ -320,6 +330,6 @@ gh secret list --repo "$REPO" | grep -E "^TS_OAUTH_CLIENT_ID|^TS_OAUTH_CLIENT_SE
 say ""
 note "Tag used: ${CI_TAG}"
 note "Pi Tailscale IP: ${PI_TAILSCALE_IP}"
-note "Cross-check these against the tags:/host: values in .github/workflows/release-pi-zero.yml"
+note "Cross-check these against the tags: value in .github/workflows/release-pi-zero.yml"
 
 finish
