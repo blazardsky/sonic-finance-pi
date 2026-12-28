@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { api, apiJSON } from "@/lib/api"
+import { useEmergencySync } from "@/hooks/use-emergency-sync"
 import { toCents, toTyped } from "@/lib/money"
 import { t } from "@/lib/strings"
 import type { EmergencySync, Lists } from "@/types"
@@ -359,15 +360,9 @@ const syncTime = (iso: string) =>
 // the Pi has the inbox configured, so anything but a status hides the card:
 // an unconfigured household sees this screen exactly as before.
 function EmergencyInbox() {
-  const [status, setStatus] = useState<EmergencySync | null>(null)
+  const [status, setStatus] = useEmergencySync()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-
-  useEffect(() => {
-    apiJSON<EmergencySync>("/api/emergency/sync")
-      .then(setStatus)
-      .catch(() => setStatus(null))
-  }, [])
 
   async function syncNow() {
     setBusy(true)

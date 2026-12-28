@@ -204,7 +204,6 @@ export type EmergencySync = {
 // The two short configured lists the Expense form picks from, plus Target and
 // Goal (ticket 04) riding the same settings payload — household-set figures,
 // not lists, but read/written the same way.
-
 export type Lists = {
   payers: string[]
   payment_methods: string[]

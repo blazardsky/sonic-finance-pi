@@ -53,6 +53,7 @@ import { useTheme } from "@/components/theme-provider"
 import { SpoilerAmount } from "@/components/SpoilerAmount"
 import { Progress } from "@/components/ui/progress"
 import { api, apiJSON } from "@/lib/api"
+import { useEmergencySync } from "@/hooks/use-emergency-sync"
 import {
   formatCents,
   formatDate,
@@ -69,7 +70,6 @@ import type {
   BudgetReport,
   Category,
   DailyCategoryTotal,
-  EmergencySync,
   EstimateReport,
   MonthRow,
   Pending,
@@ -1117,12 +1117,7 @@ function RecentList({
 // so an unconfigured household, or one with nothing to warn about, sees no
 // banner at all.
 function EmergencyInboxBanner() {
-  const [status, setStatus] = useState<EmergencySync | null>(null)
-  useEffect(() => {
-    apiJSON<EmergencySync>("/api/emergency/sync")
-      .then(setStatus)
-      .catch(() => setStatus(null))
-  }, [])
+  const [status] = useEmergencySync()
   if (!status) return null
   const warnings: string[] = []
   if (status.still_in_inbox > 0)
