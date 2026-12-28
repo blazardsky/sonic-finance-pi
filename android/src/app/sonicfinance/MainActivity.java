@@ -1,9 +1,14 @@
 package app.sonicfinance;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.graphics.Color;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebResourceError;
@@ -12,6 +17,11 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
 
 // The whole app: the web frontend, served over Tailscale, in a full-screen
 // WebView. A WebView rather than a TWA because Chrome verifies a TWA's
@@ -25,6 +35,7 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private boolean dropHistory;
+    private boolean sslScreen; // the SSL error screen is up instead of the WebView
 
     @Override
     protected void onCreate(Bundle state) {
@@ -48,8 +59,9 @@ public class MainActivity extends Activity {
             @Override
             public void onReceivedSslError(WebView v, SslErrorHandler handler, SslError err) {
                 handler.cancel();
-                // No isForMainFrame here: only the start page counts.
-                if (URL.equals(err.getUrl())) fallBack(Uri.parse(URL));
+                // No isForMainFrame here: only the start page or the page being loaded counts.
+                String url = err.getUrl();
+                if (onPi(Uri.parse(url)) && (url.equals(URL) || url.equals(v.getUrl()))) showSslError();
             }
 
             @Override
@@ -81,9 +93,67 @@ public class MainActivity extends Activity {
     }
 
     private void fallBack(Uri failed) {
-        if (INBOX_URL.isEmpty() || !onPi(failed)) return;
+        // The SSL screen stays until "Ricarica", whatever else the cancelled load reports.
+        if (sslScreen || INBOX_URL.isEmpty() || !onPi(failed)) return;
         dropHistory = true;
         web.loadUrl(INBOX_URL);
+    }
+
+    // Native views, not a local page: no JavaScript bridge for remote content to reach.
+    private void showSslError() {
+        sslScreen = true;
+        int pad = dp(24);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER);
+        box.setPadding(pad, pad, pad, pad);
+
+        TextView text = new TextView(this);
+        text.setText("Connessione sicura all'app non riuscita.\n\n"
+                + "Probabilmente Tailscale è spento o disconnesso: attivalo, poi torna qui e ricarica.");
+        text.setTextSize(18);
+        text.setTextColor(Color.WHITE);
+        text.setGravity(Gravity.CENTER);
+        text.setPadding(0, 0, 0, pad);
+        box.addView(text);
+
+        addButton(box, "Apri Tailscale", v -> openTailscale());
+        addButton(box, "Ricarica", v -> {
+            sslScreen = false;
+            setContentView(web);
+            web.loadUrl(URL);
+        });
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(0xFF121212); // dark in both system modes
+        scroll.addView(box);
+        setContentView(scroll);
+    }
+
+    private void addButton(LinearLayout box, String label, View.OnClickListener onClick) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setTextSize(18);
+        b.setMinHeight(dp(64));
+        b.setOnClickListener(onClick);
+        box.addView(b, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+    }
+
+    private int dp(int n) {
+        return Math.round(n * getResources().getDisplayMetrics().density);
+    }
+
+    private void openTailscale() {
+        String pkg = "com.tailscale.ipn"; // also listed in the manifest's <queries>
+        Intent i = getPackageManager().getLaunchIntentForPackage(pkg);
+        if (i == null) i = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg));
+        try {
+            startActivity(i);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "Installa Tailscale dal Play Store", Toast.LENGTH_LONG).show();
+        }
     }
 
     @Override
@@ -94,7 +164,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web.canGoBack()) {
+        if (!sslScreen && web.canGoBack()) {
             web.goBack();
         } else {
             super.onBackPressed();

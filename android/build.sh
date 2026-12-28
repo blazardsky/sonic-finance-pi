@@ -6,7 +6,8 @@
 #   SONIC_URL=https://<pi>.<tailnet>.ts.net/ ./android/build.sh
 #
 # Optional: SONIC_INBOX_URL=https://<worker-host>/ is the Emergency inbox, shown
-# when the app cannot load SONIC_URL. Unset, the APK has no fallback.
+# when the app cannot load SONIC_URL. Unset, the APK has no fallback. An SSL
+# error is different: it shows a screen to open Tailscale and reload.
 set -euo pipefail
 cd "$(dirname "$0")"
 
