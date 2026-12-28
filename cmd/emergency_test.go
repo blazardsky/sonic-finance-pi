@@ -46,14 +46,15 @@ type snapshotJSON struct {
 type fakeWorker struct {
 	*httptest.Server
 
-	mu         sync.Mutex
-	pending    []pendingEntry
-	snapshots  []snapshotJSON
-	deletes    [][]string
-	requests   int
-	unauthed   int
-	failDelete bool
-	down       bool
+	mu           sync.Mutex
+	pending      []pendingEntry
+	snapshots    []snapshotJSON
+	deletes      [][]string
+	requests     int
+	unauthed     int
+	failDelete   bool
+	keepOnDelete bool // answers 204 to a delete but keeps the entries
+	down         bool
 
 	refuseSnapshot bool
 }
@@ -101,7 +102,9 @@ func (f *fakeWorker) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
-		f.pending = slices.DeleteFunc(f.pending, func(e pendingEntry) bool { return slices.Contains(body.UUIDs, e.UUID) })
+		if !f.keepOnDelete {
+			f.pending = slices.DeleteFunc(f.pending, func(e pendingEntry) bool { return slices.Contains(body.UUIDs, e.UUID) })
+		}
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		w.WriteHeader(http.StatusNotFound)
@@ -323,6 +326,34 @@ func TestAnEntryStillInTheInboxAtItsThirdSyncIsAWarning(t *testing.T) {
 	worker.setPending(nil)
 	if got := a.syncNow(t); got.StillInInbox != 0 {
 		t.Errorf("after removal by hand = %+v, want no warning", got)
+	}
+	if n := len(a.expenses(t)); n != 1 {
+		t.Errorf("expenses = %d, want the one import", n)
+	}
+}
+
+// The warning comes from the pending list, not from the delete's answer: a
+// Worker that answers 204 yet keeps returning the entry raises it all the same.
+func TestAnEntryTheWorkerKeepsDespiteA204IsAWarningAtItsThirdSync(t *testing.T) {
+	worker := newFakeWorker(t)
+	a := newInboxApp(t, worker)
+	spesa := a.createCategoryNamed(t, "Spesa")
+	worker.setPending([]pendingEntry{{UUID: "u-1", Kind: "expense", AmountCents: 1200, CategoryID: spesa.ID,
+		Date: "2026-03-10", Payer: "Nicco"}})
+	worker.mu.Lock()
+	worker.keepOnDelete = true
+	worker.mu.Unlock()
+
+	for i := 1; i <= 2; i++ {
+		if got := a.syncNow(t); got.StillInInbox != 0 {
+			t.Errorf("sync %d = %+v, want no warning yet", i, got)
+		}
+	}
+	if got := a.syncNow(t); got.StillInInbox != 1 {
+		t.Errorf("third sync = %+v, want 1 entry still in the inbox", got)
+	}
+	if got := a.syncNow(t); got.StillInInbox != 1 {
+		t.Errorf("fourth sync = %+v, want the entry still reported, its record never pruned", got)
 	}
 	if n := len(a.expenses(t)); n != 1 {
 		t.Errorf("expenses = %d, want the one import", n)

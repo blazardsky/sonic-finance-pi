@@ -258,6 +258,11 @@ func (x *emergencyInbox) run(s *emergencySyncStatus) error {
 		AND uuid NOT IN (SELECT value FROM json_each(?))`, string(uuids)); err != nil {
 		return err
 	}
+	// Story 15 counts what the Worker returned, whatever this sync's delete answers.
+	if err := x.db.QueryRow(`SELECT COUNT(*) FROM emergency_import WHERE syncs_since >= 2
+		AND uuid IN (SELECT value FROM json_each(?))`, string(uuids)).Scan(&s.StillInInbox); err != nil {
+		return err
+	}
 
 	onPi := []string{}
 	for _, p := range pending {
@@ -281,9 +286,6 @@ func (x *emergencyInbox) run(s *emergencySyncStatus) error {
 	}
 	if err := x.call(http.MethodPost, "/api/delete", map[string][]string{"uuids": onPi}, nil); err != nil {
 		log.Printf("emergency inbox: delete failed, retried next sync: %v", err)
-		// Still in the inbox after this sync's delete: story 15 once at count 2.
-		return x.db.QueryRow(`SELECT COUNT(*) FROM emergency_import WHERE syncs_since >= 2
-			AND uuid IN (SELECT value FROM json_each(?))`, string(uuids)).Scan(&s.StillInInbox)
 	}
 	return nil
 }
