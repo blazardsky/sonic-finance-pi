@@ -3,6 +3,10 @@
 	"name": "emergency-inbox",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-12-01",
+	"account_id": "93d3f7b11cd61d307633578c15c9f8a6",
+	// Only the custom domain, which sits behind the dedicated Access application.
+	"workers_dev": false,
+	"routes": [{ "pattern": "sonicfin.nicc-olo.com", "custom_domain": true }],
 	// Preview URLs would be a second hostname outside the Access application.
 	"preview_urls": false,
 	// PI_URL (the "back to the app" link) is a secret, so the hostname never lands in git.
@@ -10,8 +14,7 @@
 		{
 			"binding": "DB",
 			"database_name": "emergency-inbox",
-			// Placeholder: replace with the id printed by `wrangler d1 create` at deploy.
-			"database_id": "00000000-0000-0000-0000-000000000000",
+			"database_id": "8cd2975a-bfa9-4169-a14a-a3717a200d47",
 			"migrations_dir": "migrations"
 		}
 	]

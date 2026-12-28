@@ -1,6 +1,6 @@
 # 02: Deploy the Emergency inbox behind its own Access application
 
-Status: ready-for-human
+Status: done
 Blocked by: 01
 
 ## Behaviour
