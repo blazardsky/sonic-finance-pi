@@ -80,12 +80,12 @@ ${[e.store, e.note].filter(Boolean).map((t) => `<br>${esc(t)}`).join("")}
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Modalità emergenza · Sonic Finance</title>
+<title>Inbox di emergenza · Sonic Finance</title>
 <style>${style}</style>
 </head>
 <body>
-<h1>Modalità emergenza</h1>
-<p class="notice">Questa non è l'app. Quello che registri resta in attesa qui finché il Pi non lo importa nell'app.</p>
+<h1>Inbox di emergenza</h1>
+<p class="notice">Sei in modalità emergenza: questa non è l'app. Quello che registri resta in attesa qui finché il Pi non lo importa nell'app.</p>
 <nav>${tab("expense", "Spesa")}${tab("income", "Entrata")}</nav>
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
 ${categories.length === 0 ? `<p class="error">Nessuna categoria disponibile: il Pi non le ha ancora inviate.</p>` : ""}

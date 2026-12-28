@@ -106,7 +106,8 @@ describe("logging and GET /api/pending", () => {
 describe("the page", () => {
 	it("says it is emergency mode, what happens to entries, and links back to the Pi", async () => {
 		const body = await (await call("/")).text();
-		expect(body).toContain("Modalità emergenza");
+		expect(body).toContain("<h1>Inbox di emergenza</h1>");
+		expect(body).toContain("modalità emergenza");
 		expect(body).toContain("importa");
 		expect(body).toContain('href="https://pi.example.test/"');
 	});

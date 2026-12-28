@@ -124,6 +124,10 @@ _Avoid_: wishlist, planned expense, scheduled expense
 What a month leaves once its Expenses are paid and Goal is set aside — what Planned purchases are paid from. Goal is a buffer, not a debt: a month that leaves more than Goal keeps the difference; one that leaves less than Goal, or runs short by up to Goal, keeps nothing and loses nothing; only a shortfall beyond Goal is negative. Headroom accumulates from the last completed month's actual leftover, then adds each of the next six months, crossing into next year when it comes, each forecast from Income and spending around the same months last year, blended with this year's own record as it grows, plus what active Contracts still owe and the Recurring expenses due. A deficit carries forward until later months recover it. Investments count only as money leaving, never as money to spend. A projection, never a promise, on the same terms as Estimate.
 _Avoid_: surplus, savings, available, free cash
 
+**Emergency inbox**:
+Where new Expenses and Incomes wait while the app cannot be reached — a small page off the tailnet that takes only those two, with no lists, totals or editing of past data. Nothing in it is a record yet: the app pulls each entry in at its next sync, as an ordinary Expense or Income, and empties the inbox of what it imported (ADR-0018). On screen it is "Inbox di emergenza", and what waits in it is a "registrazione" — never "voce", which is an Item.
+_Avoid_: emergency mode, modalità emergenza (as its name), offline mode, queue, outbox
+
 **Record**
 Anything that is recorded in the app (expenses, incomes, clients, categories)
 
