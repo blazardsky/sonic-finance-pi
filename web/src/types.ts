@@ -36,6 +36,8 @@ export type Category = {
   // Base narrowed the same way, to the Investments category — the one the
   // PAC badge reads, without matching on its (renameable) name.
   investments: boolean
+  // Base narrowed to the Taxes category — the yearly Sankey's own Tasse node.
+  taxes: boolean
   // The Category's default Spending intent (ticket 02) — a pure client-side
   // seed for a new Expense's own value, resolved only at Expense-creation
   // time. null means no default is set; changing this later never touches

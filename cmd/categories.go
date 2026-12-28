@@ -121,6 +121,10 @@ type category struct {
 	// still exactly as much Investments as before.
 	Investments bool `json:"investments"`
 
+	// Taxes is Base narrowed to the Taxes category, for the Report annuale's
+	// Sankey, which gives Tasse its own node rather than a Category's.
+	Taxes bool `json:"taxes"`
+
 	// The Category's own default Spending intent (ticket 02), one of
 	// spendingIntents or nil for "no default set" — a pure client-side seed
 	// read only at Expense-creation time (spec's Further Notes), never
@@ -420,18 +424,18 @@ func findCategory(w http.ResponseWriter, db *sql.DB, rawID string) (category, bo
 }
 
 // The one projection every read of a Category uses, and the scan that matches
-// it. `code` is reduced to the four booleans the API publishes — Base
+// it. `code` is reduced to the five booleans the API publishes — Base
 // (protected at all), Gift (protected as specifically the spoiler's Category),
-// Freelance (the Income form's Fattura inviata field), and Investments (the
-// PAC badge) — the code itself stays an implementation detail of the reports
-// that resolve by it.
+// Freelance (the Income form's Fattura inviata field), Investments (the
+// PAC badge) and Taxes (the yearly Sankey) — the code itself stays an
+// implementation detail of the reports that resolve by it.
 var categorySelect = fmt.Sprintf(
-	`SELECT id, name, applies_to, hidden, color, code IS NOT NULL, IFNULL(code, '') = '%s', IFNULL(code, '') = '%s', IFNULL(code, '') = '%s', spending_intent FROM category`,
-	codeGift, codeFreelance, codeInvestments)
+	`SELECT id, name, applies_to, hidden, color, code IS NOT NULL, IFNULL(code, '') = '%s', IFNULL(code, '') = '%s', IFNULL(code, '') = '%s', IFNULL(code, '') = '%s', spending_intent FROM category`,
+	codeGift, codeFreelance, codeInvestments, codeTaxes)
 
 func scanCategory(row interface{ Scan(...any) error }) (category, error) {
 	var c category
-	err := row.Scan(&c.ID, &c.Name, &c.AppliesTo, &c.Hidden, &c.Color, &c.Base, &c.Gift, &c.Freelance, &c.Investments, &c.SpendingIntent)
+	err := row.Scan(&c.ID, &c.Name, &c.AppliesTo, &c.Hidden, &c.Color, &c.Base, &c.Gift, &c.Freelance, &c.Investments, &c.Taxes, &c.SpendingIntent)
 	return c, err
 }
 

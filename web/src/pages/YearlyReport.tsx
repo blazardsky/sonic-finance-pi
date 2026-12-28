@@ -8,6 +8,9 @@ import {
   PolarGrid,
   Radar,
   RadarChart,
+  Sankey,
+  type SankeyLinkProps,
+  type SankeyNodeProps,
   XAxis,
   YAxis,
 } from "recharts"
@@ -140,6 +143,10 @@ export function YearlyReport() {
     () => spendingIntentRegions(full?.spending_intent_by_month ?? []),
     [full]
   )
+  const flow = useMemo(
+    () => (full && totals ? yearFlow(full, totals, categories) : null),
+    [full, totals, categories]
+  )
   const step = (by: number) => setYear(String(Number(year) + by))
 
   return (
@@ -191,6 +198,17 @@ export function YearlyReport() {
             {t.financesPath}
           </h2>
           <FinancesPathChart path={path} />
+        </section>
+      )}
+
+      {flow && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-sm font-medium text-muted-foreground">{t.yearFlow}</h2>
+          {flow.nodes.length > 0 ? (
+            <YearFlowChart flow={flow} year={year} />
+          ) : (
+            <p className="text-sm text-muted-foreground">{t.yearFlowEmpty}</p>
+          )}
         </section>
       )}
 
@@ -500,6 +518,171 @@ function CategoryPieChart({
         <ChartLegend content={<ChartLegendContent nameKey="key" />} />
       </PieChart>
     </ChartContainer>
+  )
+}
+
+// The Sankey's data: received Income by Category (ADR-0004; investment sales
+// included as their Category, as in every year figure, ADR-0009) → the year
+// → ordinary Expense Categories, Investimenti, Tasse and Risparmio. A year
+// that spent more than it received gets a "Dai risparmi" source instead of
+// Risparmio, so both sides balance. Tasse and Investimenti are the figures
+// the page and Year.tsx already show (whole Expenses by their own Category);
+// the ordinary Categories reuse the pie's top-5 + "Altre categorie" grouping
+// with those two left out. null until Categories load: without the Taxes
+// one, Tasse would be counted twice.
+// shortcut: an Item filed under Tasse/Investimenti on another Category's
+// Expense (or the reverse) unbalances the right side by its amount; reconcile
+// against expense_cents if that ever happens.
+type YearFlow = {
+  nodes: (CategorySlice & { name: string })[]
+  links: { source: number; target: number; value: number }[]
+}
+
+function yearFlow(full: FullYearReport, totals: YearTotals, categories: Category[]): YearFlow | null {
+  const taxId = categories.find((c) => c.taxes)?.id
+  const investmentsId = categories.find((c) => c.investments)?.id
+  if (taxId === undefined) return null
+
+  const income = totals.income_cents
+  const expense = totals.expense_cents
+  const fillOf = (id: number | undefined) => paletteVar(colorOf(categories, id ?? 0), "primary")
+
+  const sources = categorySlices(categoryShares(full.income_by_month), categories)
+  if (expense > income) {
+    sources.push({ key: "deficit", label: t.yearFlowFromSavings, amount: expense - income, fill: "var(--destructive)" })
+  }
+  const uses = [
+    ...categorySlices(
+      categoryShares(full.by_month).filter((c) => c.id !== taxId && c.id !== investmentsId),
+      categories
+    ),
+    { key: "investments", label: t.investments, amount: totals.investments_cents, fill: fillOf(investmentsId) },
+    { key: "taxes", label: t.taxes, amount: expense - full.expense_excluding_tax_cents, fill: fillOf(taxId) },
+    { key: "saved", label: t.yearFlowSaved, amount: income - expense, fill: "var(--credit)" },
+  ]
+  const left = sources.filter((s) => s.amount > 0)
+  const right = uses.filter((s) => s.amount > 0)
+  if (left.length === 0 && right.length === 0) return { nodes: [], links: [] }
+
+  const middle = left.length
+  const yearNode = { key: "year", label: full.year, amount: Math.max(income, expense), fill: "var(--foreground)" }
+  return {
+    // `name` is what recharts' Sankey tooltip reads off a node.
+    nodes: [...left, yearNode, ...right].map((n) => ({ ...n, name: n.label })),
+    links: [
+      ...left.map((s, i) => ({ source: i, target: middle, value: s.amount })),
+      ...right.map((s, i) => ({ source: middle, target: middle + 1 + i, value: s.amount })),
+    ],
+  }
+}
+
+// Labels sit outside the flow — left column to the left, right column to the
+// right — so the margins below are their room; long names are cut to fit a
+// 390px phone and spelled in full in the tooltip.
+const FLOW_LABEL_ROOM = 92
+const FLOW_NAME_MAX = 13
+
+function flowName(name: string) {
+  return name.length > FLOW_NAME_MAX ? `${name.slice(0, FLOW_NAME_MAX - 1)}…` : name
+}
+
+function FlowNode(props: SankeyNodeProps) {
+  const { x, y, width, height } = props
+  const node = props.payload as unknown as CategorySlice & { depth: number; value: number }
+  const rect = <rect x={x} y={y} width={width} height={Math.max(height, 1)} fill={node.fill} rx={2} />
+  if (node.key === "year") {
+    // The year's total, one line centred above its bar: beside it, it would
+    // run into the right column's labels on a phone. The halo keeps it legible
+    // where a band curves behind it.
+    return (
+      <g>
+        {rect}
+        <text
+          x={x + width / 2}
+          y={y - 6}
+          textAnchor="middle"
+          className="fill-foreground text-xs font-medium tabular-nums"
+          style={{ paintOrder: "stroke", stroke: "var(--background)", strokeWidth: 4 }}
+        >
+          € {formatCents(node.value)}
+        </text>
+      </g>
+    )
+  }
+  const isLeft = node.depth === 0
+  const textX = isLeft ? x - 6 : x + width + 6
+  return (
+    <g>
+      {rect}
+      <text x={textX} y={y + height / 2} textAnchor={isLeft ? "end" : "start"} className="text-xs">
+        <tspan x={textX} dy="-0.2em" className="fill-foreground font-medium">
+          {flowName(node.label)}
+        </tspan>
+        <tspan x={textX} dy="1.2em" className="fill-muted-foreground tabular-nums">
+          € {formatCents(node.value)}
+        </tspan>
+      </text>
+    </g>
+  )
+}
+
+function FlowLink(props: SankeyLinkProps) {
+  const { sourceX, sourceY, sourceControlX, targetX, targetY, targetControlX, linkWidth } = props
+  const source = props.payload.source as unknown as CategorySlice
+  const target = props.payload.target as unknown as CategorySlice
+  // Each band takes the colour of its outer end, the Category it comes from or goes to.
+  const outer = source.key === "year" ? target : source
+  return (
+    <path
+      d={`M${sourceX},${sourceY} C${sourceControlX},${sourceY} ${targetControlX},${targetY} ${targetX},${targetY}`}
+      fill="none"
+      stroke={outer.fill}
+      strokeOpacity={0.35}
+      strokeWidth={Math.max(linkWidth, 1)}
+    />
+  )
+}
+
+function YearFlowChart({ flow, year }: { flow: YearFlow; year: string }) {
+  // Nodes run left column, the year, right column (yearFlow's order).
+  const leftCount = flow.nodes.findIndex((n) => n.key === "year")
+  const rightCount = flow.nodes.length - leftCount - 1
+  const height = Math.max(Math.max(leftCount, rightCount) * 52, 160) + 32
+  return (
+    <div className="overflow-x-auto">
+      <ChartContainer
+        config={{}}
+        className="aspect-auto w-full min-w-80"
+        style={{ height }}
+        aria-label={`${t.yearFlow} ${year}`}
+      >
+        <Sankey
+          data={flow}
+          sort={false}
+          nodeWidth={10}
+          nodePadding={36}
+          margin={{ top: 24, bottom: 16, left: FLOW_LABEL_ROOM, right: FLOW_LABEL_ROOM }}
+          node={FlowNode}
+          link={FlowLink}
+        >
+          <ChartTooltip
+            content={
+              <ChartTooltipContent
+                hideLabel
+                formatter={(value, name) => (
+                  <div className="flex flex-1 justify-between gap-2 leading-none">
+                    <span className="text-muted-foreground">{name}</span>
+                    <span className="font-mono font-medium tabular-nums">
+                      € {formatCents(Number(value))}
+                    </span>
+                  </div>
+                )}
+              />
+            }
+          />
+        </Sankey>
+      </ChartContainer>
+    </div>
   )
 }
 

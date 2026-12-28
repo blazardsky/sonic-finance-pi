@@ -19,6 +19,7 @@ type categoryJSON struct {
 	Gift        bool   `json:"gift"`
 	Freelance   bool   `json:"freelance"`
 	Investments bool   `json:"investments"`
+	Taxes       bool   `json:"taxes"`
 	// The Category's default Spending intent (ticket 02) — nil when none is
 	// set, same as the column itself.
 	SpendingIntent *string `json:"spending_intent"`
@@ -185,6 +186,21 @@ func TestInvestmentsIsExposedForTheInvestmentsCategoryOnly(t *testing.T) {
 	for _, name := range []string{seedFreelanceName, seedTaxesName, seedRegaliName, "Alimentari"} {
 		if c := a.category(t, name); c.Investments {
 			t.Errorf("%s.investments = true, want false", name)
+		}
+	}
+}
+
+// The Report annuale's Sankey gives Tasse its own node, so it resolves the
+// Taxes Category by identity too: true for Tasse and nothing else.
+func TestTaxesIsExposedForTheTaxesCategoryOnly(t *testing.T) {
+	a := newTestApp(t)
+
+	if taxes := a.category(t, seedTaxesName); !taxes.Taxes {
+		t.Errorf("%s.taxes = false, want true", seedTaxesName)
+	}
+	for _, name := range []string{seedFreelanceName, seedInvestmentiName, seedRegaliName, "Alimentari"} {
+		if c := a.category(t, name); c.Taxes {
+			t.Errorf("%s.taxes = true, want false", name)
 		}
 	}
 }

@@ -362,6 +362,12 @@ export const t = {
   taxes: "Tasse",
   savingsAtStartOfYear: (year: string) => `Risparmi a inizio ${year}`,
   financesPath: "Andamento dell'anno",
+  // The Sankey: received Income by Category → the year → where it went.
+  yearFlow: "Dalle entrate alle spese",
+  yearFlowSaved: "Risparmio",
+  // The node that balances a year that spent more than it received.
+  yearFlowFromSavings: "Dai risparmi",
+  yearFlowEmpty: "Nessuna entrata o spesa in questo anno.",
   medianExpense: "Spesa mediana",
   medianIncome: "Entrata mediana",
   medianNet: "Netto mediano",
