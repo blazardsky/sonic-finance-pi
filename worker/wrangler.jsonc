@@ -1,12 +1,14 @@
 {
+	// Generic config, used by the tests and `wrangler dev`. To deploy, copy it to
+	// wrangler.local.jsonc (gitignored), fill in your values and pass
+	// `-c wrangler.local.jsonc` to wrangler. See README.md.
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "emergency-inbox",
 	"main": "src/index.ts",
 	"compatibility_date": "2026-12-01",
-	"account_id": "93d3f7b11cd61d307633578c15c9f8a6",
 	// Only the custom domain, which sits behind the dedicated Access application.
 	"workers_dev": false,
-	"routes": [{ "pattern": "sonicfin.nicc-olo.com", "custom_domain": true }],
+	"routes": [{ "pattern": "inbox.example.com", "custom_domain": true }],
 	// Preview URLs would be a second hostname outside the Access application.
 	"preview_urls": false,
 	// PI_URL (the "back to the app" link) is a secret, so the hostname never lands in git.
@@ -14,7 +16,8 @@
 		{
 			"binding": "DB",
 			"database_name": "emergency-inbox",
-			"database_id": "8cd2975a-bfa9-4169-a14a-a3717a200d47",
+			// From `wrangler d1 create emergency-inbox`.
+			"database_id": "00000000-0000-0000-0000-000000000000",
 			"migrations_dir": "migrations"
 		}
 	]

@@ -2,3 +2,5 @@ node_modules/
 .wrangler/
 .dev.vars*
 worker-configuration.d.ts
+# The owner's real deploy config (see README.md)
+wrangler.local.jsonc
