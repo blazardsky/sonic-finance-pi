@@ -115,6 +115,11 @@ that nothing outside your devices ever needs to trust:
    This is a one-time step per device. Nothing is published anywhere, since
    `mkcert`'s CA is never chained to a publicly trusted root.
 
+## Android app
+
+See [`android/README.md`](../../android/README.md). Note that the APK needs a
+publicly trusted certificate: the `mkcert` setup above covers browsers, not it.
+
 ## Emergency inbox
 
 Optional. The Emergency inbox is a Cloudflare Worker that takes new Expenses and

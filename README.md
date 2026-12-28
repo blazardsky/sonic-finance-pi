@@ -39,6 +39,16 @@ side — is in `web/README.md`.
 
 Run the command `pnpm --dir web dev` for the Vite app, run the command `go run ./cmd` for the Go server.
 
+## Android app
+
+An optional APK: a WebView shell around the app on your Pi, with no Gradle. It is not a Trusted Web
+Activity because Google's verification servers cannot see a tailnet, and it can fall back to the
+[Emergency inbox](worker/README.md) when the Pi is unreachable.
+
+    SONIC_URL=https://<pi>.<tailnet>.ts.net/ ./android/build.sh
+
+Prerequisites, certificate requirements and behaviour: [android/README.md](android/README.md).
+
 ## Deploying, and TLS
 
 See [PI_DEPLOY_GUIDE](docs/guides/PI_DEPLOY_GUIDE.md) — publishing a release deploys itself; that file also covers the manual fallback and setting up HTTPS.
