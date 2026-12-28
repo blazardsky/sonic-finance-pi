@@ -103,7 +103,7 @@ ${field("Nota", input("note", 'maxlength="500"'))}
 <button data-primary>Salva</button>
 </form>
 <h2>In attesa (${entries.length})</h2>
-${entries.length ? `<ul>${entries.map(row).join("")}</ul>` : "<p>Nessuna voce in attesa.</p>"}
+${entries.length ? `<ul>${entries.map(row).join("")}</ul>` : "<p>Nessuna registrazione in attesa.</p>"}
 ${piUrl ? `<a class="back" href="${esc(piUrl)}">Torna all'app (riprova il Pi)</a>` : ""}
 </body>
 </html>`;

@@ -728,21 +728,21 @@ export const t = {
   syncNow: "Sincronizza ora",
   neverSynced: "Mai sincronizzata.",
   lastSyncImported: (when: string, n: number) =>
-    `Ultima sincronizzazione ${when}: ${n === 1 ? "1 voce importata" : `${n} voci importate`}.`,
+    `Ultima sincronizzazione ${when}: ${n === 1 ? "1 registrazione importata" : `${n} registrazioni importate`}.`,
   lastSyncFailed: (when: string, error: string) =>
     `Ultima sincronizzazione ${when} non riuscita: ${error}`,
   snapshotNotSent: (error: string) =>
     `Categorie e persone non aggiornate sull'inbox: ${error}`,
   inboxStillThere: (n: number) =>
     n === 1
-      ? "1 voce importata è ancora nell'inbox dopo 3 sincronizzazioni: è già nell'app, eliminala a mano dall'inbox."
-      : `${n} voci importate sono ancora nell'inbox dopo 3 sincronizzazioni: sono già nell'app, eliminale a mano dall'inbox.`,
+      ? "1 registrazione importata è ancora nell'inbox dopo 3 sincronizzazioni: è già nell'app, eliminala a mano dall'inbox."
+      : `${n} registrazioni importate sono ancora nell'inbox dopo 3 sincronizzazioni: sono già nell'app, eliminale a mano dall'inbox.`,
   inboxSyncsFailing: (n: number, error: string) =>
     `Le ultime ${n} sincronizzazioni non sono riuscite: ${error}`,
   inboxNotImported: (n: number) =>
     n === 1
-      ? "1 voce non è stata importata (categoria non più esistente o dati non validi): eliminala e registrala di nuovo dalla pagina dell'inbox."
-      : `${n} voci non sono state importate (categoria non più esistente o dati non validi): eliminale e registrale di nuovo dalla pagina dell'inbox.`,
+      ? "1 registrazione non è stata importata (categoria non più esistente o dati non validi): eliminala e registrala di nuovo dalla pagina dell'inbox."
+      : `${n} registrazioni non sono state importate (categoria non più esistente o dati non validi): eliminale e registrale di nuovo dalla pagina dell'inbox.`,
 
   // Backup — a button, then the copying is yours. The spreadsheet had no
   // way out; a .db and two CSVs are the way out of this app.

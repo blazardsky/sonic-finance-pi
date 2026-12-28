@@ -9,7 +9,7 @@ export type NewEntry = Omit<Entry, "uuid" | "created_at">;
 export function readEntry(fields: Record<string, string>, snapshot: Snapshot): NewEntry | string {
 	const get = (name: string) => (fields[name] ?? "").trim();
 	const kind = get("kind");
-	if (kind !== "expense" && kind !== "income") return "Tipo di voce non valido.";
+	if (kind !== "expense" && kind !== "income") return "Tipo di registrazione non valido.";
 
 	const date = get("date");
 	// toISOString round-trip rejects days that do not exist (2026-02-30).
