@@ -27,15 +27,16 @@ jobs:
       # repository (VCS status, e.g.) unless it's marked safe.
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 9
-
+      # Node first: pnpm/action-setup's self-installer runs `npm ci`, and the
+      # debian:13 container has no npm until setup-node provides it. No pnpm
+      # store cache: setup-node's `cache: pnpm` needs pnpm on PATH already.
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 9
 
       - uses: actions/setup-go@v7
         with:
