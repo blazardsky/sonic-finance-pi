@@ -117,26 +117,14 @@ that nothing outside your devices ever needs to trust:
 
 ## Emergency inbox
 
-Optional. The Emergency inbox is a Cloudflare Worker (`worker/`) that takes new
-Expenses and Incomes while the Pi can't be reached. The Pi pulls from it over
-ordinary outbound HTTPS; nothing connects in. Turn it on with three env vars,
-set the same way as `TLS_CERT_FILE`:
+Optional. The Emergency inbox is a Cloudflare Worker that takes new Expenses and
+Incomes while the Pi can't be reached. The Pi pulls from it over ordinary
+outbound HTTPS; nothing connects in.
 
-    EMERGENCY_INBOX_URL=https://inbox.example.com \
-    EMERGENCY_INBOX_CLIENT_ID=<Access service token client id> \
-    EMERGENCY_INBOX_CLIENT_SECRET=<Access service token client secret> \
-    ./api-armv6
-
-- `EMERGENCY_INBOX_URL`: the Worker's base URL, with no trailing path.
-- `EMERGENCY_INBOX_CLIENT_ID` / `EMERGENCY_INBOX_CLIENT_SECRET`: the Cloudflare
-  Access service token allowed by the Worker's Access application. The Pi
-  sends them as `CF-Access-Client-Id` / `CF-Access-Client-Secret` on every
-  request.
-
-With all three unset the app behaves as before: no sync, and no inbox card
-in Impostazioni. If only one or two are set, the server logs an error at
-startup and leaves the inbox off.
-
-When it's on, Impostazioni shows an "Inbox di emergenza" card with
-**Sincronizza ora** and the last sync's result. Run one sync right after setup:
-until then the inbox has no Categories or Payers to offer.
+[`worker/README.md`](../../worker/README.md) covers the whole setup: the
+Cloudflare Access application, the Worker deploy, and the Pi side. On the Pi it
+is three variables (`EMERGENCY_INBOX_URL=https://inbox.example.com`,
+`EMERGENCY_INBOX_CLIENT_ID`, `EMERGENCY_INBOX_CLIENT_SECRET`) in a root-only
+`EnvironmentFile`, added to the service with a systemd drop-in, so they survive
+automatic deploys: see
+[Configure the Pi](../../worker/README.md#5-configure-the-pi).
