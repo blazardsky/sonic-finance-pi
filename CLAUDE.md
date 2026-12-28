@@ -10,6 +10,10 @@ Always use a shadcn/ui component (`web/src/components/ui/`, or `npx shadcn add <
 
 Tickets are written behaviourally and do not mention the database. If yours needs a table or column that does not exist, bump `schemaVersion` in `migrate.go` by one and add the matching `case` to `migrateStep` — the schema is versioned by `PRAGMA user_version`, applied at startup, with no migration library. An earlier case can never be edited afterwards, because a database already at that version will not re-run it. The table shapes are specified in the spec's Schema section.
 
+## Emergency inbox Worker
+
+The real deploy config is `worker/wrangler.local.jsonc` (gitignored); the tracked `wrangler.jsonc` holds placeholders. From `worker/`, deploy with `npx wrangler deploy -c wrangler.local.jsonc`, and add the same `-c` to `d1 migrations apply` and `secret put`. Setup: `worker/README.md`.
+
 ## Agent skills
 
 ### Issue tracker
